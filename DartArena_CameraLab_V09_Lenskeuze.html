@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101914"><title>Dart Arena Camera Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101914;color:#f5f7f5;font:16px system-ui,sans-serif}main{max-width:620px;margin:auto;padding:16px}.head{display:flex;align-items:center;gap:12px;margin:5px 0 16px}.logo{background:#1b4931;border-radius:13px;padding:12px;font-size:25px}.head h1{font-size:20px;margin:0;color:#4fe09a}.muted{color:#a9b8ae;font-size:13px;line-height:1.45}.card{background:#17231c;border:1px solid #304238;border-radius:16px;padding:14px;margin:12px 0}.video-wrap{position:relative;background:#050806;border-radius:13px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center}.video-wrap video{width:100%;height:100%;object-fit:contain}.overlay{position:absolute;inset:8%;border:2px dashed #4fe09a;border-radius:50%;pointer-events:none;display:none}.overlay:after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;background:#ff543b;border-radius:50%;transform:translate(-50%,-50%)}button,select{border:1px solid #365844;background:#203b2c;color:white;border-radius:11px;padding:12px 14px;font:inherit;font-weight:650}input[type=range]{width:100%;accent-color:#4fe09a}button.primary{background:#4fe09a;color:#07130c;border:0}button:disabled{opacity:.45}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.actions button{flex:1}.status{color:#4fe09a;font-weight:700;margin:8px 0}.snapshot{width:100%;border-radius:12px;margin-top:10px;display:none}.steps{padding-left:20px;color:#dce7df;font-size:14px;line-height:1.55}.warning{color:#ffd58b;font-size:12px;line-height:1.5}
+</style></head><body><main>
+<div class="head"><div class="logo">🎯</div><div><h1>DART ARENA · CAMERA LAB</h1><div class="muted">Camera-opstellingstest · V0.7</div></div></div>
+<section class="card"><strong>1. Verbind je camera</strong><p class="muted">Gebruik de camera aan de achterkant van je Samsung. Zet de telefoon vast en richt hem op het volledige dartbord.</p>
+<div class="video-wrap"><video id="video" autoplay playsinline muted></video><div class="overlay" id="overlay"></div><span id="placeholder" class="muted">Camerabeeld verschijnt hier</span></div>
+<div style="margin-top:12px"><label for="cameraSelect" style="display:block;font-weight:650;margin-bottom:6px">Camera kiezen</label><select id="cameraSelect" style="width:100%"><option value="">Automatisch (achtercamera)</option></select><div class="muted" id="cameraHint">Start de camera om de beschikbare lenzen te bekijken.</div></div>
+<div class="actions"><button class="primary" id="start">Start camera</button><button id="stop" disabled>Stop camera</button></div><div class="status" id="status">Camera nog niet gestart</div>
+<div class="card" style="margin:10px 0 0;padding:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><strong>Camera-zoom</strong><strong id="zoomvalue">1,0×</strong></div>
+  <input id="zoom" type="range" min="1" max="2" step="0.1" value="1" disabled aria-label="Camera-zoom">
+  <div class="muted" id="zoomhint">Start de camera om te zien of echte zoom beschikbaar is.</div>
+</div>
+<p class="warning">Als Chrome om toestemming vraagt, kies Toestaan. Houd de camera stil en zorg dat het hele bord zichtbaar is.</p></section>
+<section class="card"><strong>2. Controleer de beeldpositie</strong><p class="muted">Zet het bord zo groot mogelijk in beeld, maar zorg dat alle buitenste dubbelring en de nummers zichtbaar blijven.</p><div class="actions"><button id="guide" disabled>Toon richtcirkel</button><button id="capture" disabled>Maak testfoto</button></div><img id="shot" class="snapshot" alt="Testfoto van dartbord"><div class="muted" id="capturemsg"></div></section>
+<section class="card"><strong>3. Wat we hierna bouwen</strong><ol class="steps"><li>Een lege referentiefoto van het bord opslaan.</li><li>Een tweede foto maken nadat je pijlen hebt gegooid.</li><li>Nieuwe pijlen vinden en hun inslagpositie bepalen.</li><li>De positie omzetten naar segment en vermenigvuldiger.</li><li>De herkende worpen controleren en doorsturen naar het scorebord.</li></ol><p class="warning">Deze Camera Lab test alleen de cameratoegang en beeldkwaliteit. Hij herkent nog geen pijlen en telt nog geen punten. Voor betrouwbare detectie moeten we daarna beeldverwerking toevoegen en testen met jouw echte bord.</p></section>
+</main><script>
+const video=document.getElementById('video'),status=document.getElementById('status');
+const zoom=document.getElementById('zoom'),zoomvalue=document.getElementById('zoomvalue'),zoomhint=document.getElementById('zoomhint');
+let stream=null,track=null,realZoom=false,zoomMin=1,zoomMax=2;
+const cameraSelect=document.getElementById('cameraSelect'),cameraHint=document.getElementById('cameraHint');
+
+function setZoomLabel(v){zoomvalue.textContent=Number(v).toFixed(1).replace('.',',')+'×'}
+function updateZoom(v){
+  setZoomLabel(v);
+  if(realZoom && track){
+    track.applyConstraints({advanced:[{zoom:Number(v)}]}).then(()=>{
+      zoomhint.textContent='Echte camera-zoom actief. Houd het volledige dartbord en de buitenring zichtbaar.';
+    }).catch(()=>{
+      realZoom=false;
+      video.style.transform=`scale(${v})`;
+      zoomhint.textContent='De camera weigerde echte zoom; digitale zoom wordt gebruikt.';
+    });
+  }else{
+    video.style.transform=`scale(${v})`;
+    zoomhint.textContent='Digitale zoom: het beeld wordt bijgesneden en krijgt geen extra detail.';
+  }
+}
+zoom.addEventListener('input',()=>updateZoom(zoom.value));
+async function refreshCameras(){
+  try{
+    const devices=await navigator.mediaDevices.enumerateDevices();
+    const cameras=devices.filter(d=>d.kind==='videoinput');
+    const chosen=cameraSelect.value;
+    cameraSelect.innerHTML='<option value="">Automatisch (achtercamera)</option>';
+    cameras.forEach((d,i)=>{
+      const option=document.createElement('option');
+      option.value=d.deviceId;
+      option.textContent=d.label||`Camera ${i+1}`;
+      cameraSelect.appendChild(option);
+    });
+    if(cameras.some(d=>d.deviceId===chosen))cameraSelect.value=chosen;
+    cameraHint.textContent=cameras.length
+      ? `${cameras.length} camera('s) gevonden. Kies ze één voor één en vergelijk de testfoto.`
+      : 'Geen camerakeuze beschikbaar; gebruik automatisch.';
+  }catch(e){cameraHint.textContent='Cameralijst kon niet worden gelezen.'}
+}
+async function startCamera(){
+ try{
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  const selectedId=cameraSelect.value;
+  const videoConstraint=selectedId
+    ? {deviceId:{exact:selectedId},width:{ideal:1920},height:{ideal:1080}}
+    : {facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}};
+  stream=await navigator.mediaDevices.getUserMedia({video:videoConstraint,audio:false});
+  video.srcObject=stream;track=stream.getVideoTracks()[0];
+  const caps=track.getCapabilities?track.getCapabilities():{};
+  realZoom=!!caps.zoom;
+  if(realZoom){zoomMin=Math.max(1,caps.zoom.min||1);zoomMax=Math.min(2,caps.zoom.max||2);if(zoomMax<zoomMin)zoomMax=zoomMin;}
+  else{zoomMin=1;zoomMax=2;}
+  zoom.min=zoomMin;zoom.max=zoomMax;zoom.step=realZoom?(caps.zoom.step||0.1):0.1;zoom.value=zoomMin;zoom.disabled=false;video.style.transform='scale(1)';setZoomLabel(zoomMin);
+  zoomhint.textContent=realZoom?'Echte zoom van de camera beschikbaar.':'Geen echte zoom beschikbaar; de schuif gebruikt digitale zoom.';
+  document.getElementById('placeholder').style.display='none';document.getElementById('stop').disabled=false;document.getElementById('capture').disabled=false;document.getElementById('guide').disabled=false;status.textContent='Camera actief — vergelijk de lens en controleer of het hele bord zichtbaar is.';
+  await refreshCameras();
+ }catch(e){status.textContent='Camera kon niet starten: '+(e.message||e.name)+'. Open in Chrome en controleer cameratoestemming.'}
+}
+document.getElementById('start').onclick=startCamera;
+cameraSelect.addEventListener('change',()=>{if(stream)startCamera()});
+document.getElementById('stop').onclick=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;track=null;realZoom=false;video.srcObject=null;video.style.transform='scale(1)';zoom.disabled=true;zoom.value=1;setZoomLabel(1);zoomhint.textContent='Start de camera om te zien of echte zoom beschikbaar is.';document.getElementById('stop').disabled=true;document.getElementById('capture').disabled=true;document.getElementById('guide').disabled=true;document.getElementById('overlay').style.display='none';document.getElementById('placeholder').style.display='block';status.textContent='Camera gestopt'};
+navigator.mediaDevices?.addEventListener?.('devicechange',()=>{if(stream)refreshCameras()});
+document.getElementById('guide').onclick=()=>{let o=document.getElementById('overlay');o.style.display=o.style.display==='block'?'none':'block'};
+document.getElementById('capture').onclick=()=>{if(!video.videoWidth)return;let c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;c.getContext('2d').drawImage(video,0,0);let img=document.getElementById('shot');img.src=c.toDataURL('image/jpeg',.88);img.style.display='block';document.getElementById('capturemsg').textContent=`Testfoto gemaakt (${c.width} × ${c.height}). Controleer scherpte, belichting en of de volledige buitenring zichtbaar is.`};
+</script></body></html>
