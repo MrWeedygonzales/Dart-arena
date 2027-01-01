@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101914"><title>Dart Arena Camera Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101914;color:#f5f7f5;font:16px system-ui,sans-serif}main{max-width:620px;margin:auto;padding:16px}.head{display:flex;align-items:center;gap:12px;margin:5px 0 16px}.logo{background:#1b4931;border-radius:13px;padding:12px;font-size:25px}.head h1{font-size:20px;margin:0;color:#4fe09a}.muted{color:#a9b8ae;font-size:13px;line-height:1.45}.card{background:#17231c;border:1px solid #304238;border-radius:16px;padding:14px;margin:12px 0}.video-wrap{position:relative;background:#050806;border-radius:13px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center}.video-wrap video{width:100%;height:100%;object-fit:contain}.overlay{position:absolute;inset:8%;border:2px dashed #4fe09a;border-radius:50%;pointer-events:none;display:none}.overlay:after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;background:#ff543b;border-radius:50%;transform:translate(-50%,-50%)}button,select{border:1px solid #365844;background:#203b2c;color:white;border-radius:11px;padding:12px 14px;font:inherit;font-weight:650}input[type=range]{width:100%;accent-color:#4fe09a}button.primary{background:#4fe09a;color:#07130c;border:0}button:disabled{opacity:.45}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.actions button{flex:1}.status{color:#4fe09a;font-weight:700;margin:8px 0}.snapshot{width:100%;border-radius:12px;margin-top:10px;display:none}#calCanvas{width:100%;display:block;border-radius:12px;touch-action:pan-y;background:#080d0a} .calpoint{color:#4fe09a;font-weight:700}.steps{padding-left:20px;color:#dce7df;font-size:14px;line-height:1.55}.warning{color:#ffd58b;font-size:12px;line-height:1.5}
+</style></head><body><main>
+<div class="head"><div class="logo">🎯</div><div><h1>DART ARENA · CAMERA LAB</h1><div class="muted">Camera-opstellingstest · V0.7</div></div></div>
+<section class="card"><strong>1. Verbind je camera</strong><p class="muted">Gebruik de camera aan de achterkant van je Samsung. Zet de telefoon vast en richt hem op het volledige dartbord.</p>
+<div class="video-wrap"><video id="video" autoplay playsinline muted></video><div class="overlay" id="overlay"></div><span id="placeholder" class="muted">Camerabeeld verschijnt hier</span></div>
+<div style="margin-top:12px"><label for="cameraSelect" style="display:block;font-weight:650;margin-bottom:6px">Camera kiezen</label><select id="cameraSelect" style="width:100%"><option value="">Automatisch (achtercamera)</option></select><div class="muted" id="cameraHint">Start de camera om de beschikbare lenzen te bekijken.</div></div>
+<div class="actions"><button class="primary" id="start">Start camera</button><button id="stop" disabled>Stop camera</button></div><div class="status" id="status">Camera nog niet gestart</div>
+<div class="card" style="margin:10px 0 0;padding:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><strong>Camera-zoom</strong><strong id="zoomvalue">1,0×</strong></div>
+  <input id="zoom" type="range" min="1" max="2" step="0.1" value="1" disabled aria-label="Camera-zoom">
+  <div class="muted" id="zoomhint">Start de camera om te zien of echte zoom beschikbaar is.</div>
+</div>
+<p class="warning">Als Chrome om toestemming vraagt, kies Toestaan. Houd de camera stil en zorg dat het hele bord zichtbaar is.</p></section>
+<section class="card"><strong>2. Controleer de beeldpositie</strong><p class="muted">Zet het bord zo groot mogelijk in beeld, maar zorg dat alle buitenste dubbelring en de nummers zichtbaar blijven.</p><div class="actions"><button id="guide" disabled>Toon richtcirkel</button><button id="capture" disabled>Maak testfoto</button></div><img id="shot" class="snapshot" alt="Testfoto van dartbord"><div class="muted" id="capturemsg"></div>
+<div class="card" style="margin-top:14px">
+<strong>3. Dartbord kalibreren</strong>
+<p class="muted">Maak eerst een testfoto. Tik daarna op de foto in deze volgorde: bullseye, bovenkant buitenste dubbelring, rechterkant, onderkant, linkerkant en het midden van vak 20.</p>
+<div id="calStep" class="status">Wacht op een testfoto.</div>
+<canvas id="calCanvas" aria-label="Tik de kalibratiepunten aan op de dartbordfoto"></canvas>
+<div class="actions"><button id="undoPoint" disabled>Laatste punt wissen</button><button id="resetPoints" disabled>Opnieuw beginnen</button></div>
+<div class="actions"><button id="saveCalibration" class="primary" disabled>Kalibratie opslaan</button><button id="loadCalibration">Opgeslagen kalibratie laden</button></div>
+<div id="calSummary" class="muted"></div>
+<div id="saveStatus" class="status">Nog geen kalibratie opgeslagen.</div>
+<div class="card" style="margin-top:14px;padding:12px">
+<strong>4. Kalibratie controleren met een dartpositie</strong>
+<p class="muted">Sla eerst je lege-bordkalibratie op. Start daarna de camera, gooi één of meer darts en maak hieronder een foto. Tik op de punt van een dart op de foto om de score te controleren.</p>
+<div class="actions"><button id="dartPhoto" disabled>Maak foto met darts</button><button id="clearTest" disabled>Wis testpunt</button></div>
+<div id="scoreTest" class="status">Kalibreer eerst alle zes punten.</div>
+</div>
+<p class="warning">Dit legt alleen de referentiepunten vast; perspectiefcorrectie en automatische dart-herkenning worden in een volgende stap toegevoegd.</p>
+</div></section>
+<section class="card"><strong>4. Wat we hierna bouwen</strong><ol class="steps"><li>Een lege referentiefoto van het bord opslaan.</li><li>Een tweede foto maken nadat je pijlen hebt gegooid.</li><li>Nieuwe pijlen vinden en hun inslagpositie bepalen.</li><li>De positie omzetten naar segment en vermenigvuldiger.</li><li>De herkende worpen controleren en doorsturen naar het scorebord.</li></ol><p class="warning">Deze Camera Lab test alleen de cameratoegang en beeldkwaliteit. Hij herkent nog geen pijlen en telt nog geen punten. Voor betrouwbare detectie moeten we daarna beeldverwerking toevoegen en testen met jouw echte bord.</p></section>
+</main><script>
+const video=document.getElementById('video'),status=document.getElementById('status');
+const zoom=document.getElementById('zoom'),zoomvalue=document.getElementById('zoomvalue'),zoomhint=document.getElementById('zoomhint');
+let stream=null,track=null,realZoom=false,zoomMin=1,zoomMax=2;
+const cameraSelect=document.getElementById('cameraSelect'),cameraHint=document.getElementById('cameraHint');
+
+function setZoomLabel(v){zoomvalue.textContent=Number(v).toFixed(1).replace('.',',')+'×'}
+function updateZoom(v){
+  setZoomLabel(v);
+  if(realZoom && track){
+    track.applyConstraints({advanced:[{zoom:Number(v)}]}).then(()=>{
+      zoomhint.textContent='Echte camera-zoom actief. Houd het volledige dartbord en de buitenring zichtbaar.';
+    }).catch(()=>{
+      realZoom=false;
+      video.style.transform=`scale(${v})`;
+      zoomhint.textContent='De camera weigerde echte zoom; digitale zoom wordt gebruikt.';
+    });
+  }else{
+    video.style.transform=`scale(${v})`;
+    zoomhint.textContent='Digitale zoom: het beeld wordt bijgesneden en krijgt geen extra detail.';
+  }
+}
+zoom.addEventListener('input',()=>updateZoom(zoom.value));
+async function refreshCameras(){
+  try{
+    const devices=await navigator.mediaDevices.enumerateDevices();
+    const cameras=devices.filter(d=>d.kind==='videoinput');
+    const chosen=cameraSelect.value;
+    cameraSelect.innerHTML='<option value="">Automatisch (achtercamera)</option>';
+    cameras.forEach((d,i)=>{
+      const option=document.createElement('option');
+      option.value=d.deviceId;
+      option.textContent=d.label||`Camera ${i+1}`;
+      cameraSelect.appendChild(option);
+    });
+    if(cameras.some(d=>d.deviceId===chosen))cameraSelect.value=chosen;
+    cameraHint.textContent=cameras.length
+      ? `${cameras.length} camera('s) gevonden. Kies ze één voor één en vergelijk de testfoto.`
+      : 'Geen camerakeuze beschikbaar; gebruik automatisch.';
+  }catch(e){cameraHint.textContent='Cameralijst kon niet worden gelezen.'}
+}
+async function startCamera(){
+ try{
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  const selectedId=cameraSelect.value;
+  const videoConstraint=selectedId
+    ? {deviceId:{exact:selectedId},width:{ideal:1920},height:{ideal:1080}}
+    : {facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}};
+  stream=await navigator.mediaDevices.getUserMedia({video:videoConstraint,audio:false});
+  video.srcObject=stream;track=stream.getVideoTracks()[0];
+  const caps=track.getCapabilities?track.getCapabilities():{};
+  realZoom=!!caps.zoom;
+  if(realZoom){zoomMin=Math.max(1,caps.zoom.min||1);zoomMax=Math.min(2,caps.zoom.max||2);if(zoomMax<zoomMin)zoomMax=zoomMin;}
+  else{zoomMin=1;zoomMax=2;}
+  zoom.min=zoomMin;zoom.max=zoomMax;zoom.step=realZoom?(caps.zoom.step||0.1):0.1;zoom.value=zoomMin;zoom.disabled=false;video.style.transform='scale(1)';setZoomLabel(zoomMin);
+  zoomhint.textContent=realZoom?'Echte zoom van de camera beschikbaar.':'Geen echte zoom beschikbaar; de schuif gebruikt digitale zoom.';
+  document.getElementById('placeholder').style.display='none';document.getElementById('stop').disabled=false;document.getElementById('capture').disabled=false;document.getElementById('guide').disabled=false;document.getElementById('dartPhoto').disabled=calPoints.length!==6;status.textContent='Camera actief — vergelijk de lens en controleer of het hele bord zichtbaar is.';
+  await refreshCameras();
+ }catch(e){status.textContent='Camera kon niet starten: '+(e.message||e.name)+'. Open in Chrome en controleer cameratoestemming.'}
+}
+document.getElementById('start').onclick=startCamera;
+cameraSelect.addEventListener('change',()=>{if(stream)startCamera()});
+document.getElementById('stop').onclick=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;track=null;realZoom=false;video.srcObject=null;video.style.transform='scale(1)';zoom.disabled=true;zoom.value=1;setZoomLabel(1);zoomhint.textContent='Start de camera om te zien of echte zoom beschikbaar is.';document.getElementById('stop').disabled=true;document.getElementById('capture').disabled=true;document.getElementById('guide').disabled=true;document.getElementById('overlay').style.display='none';document.getElementById('placeholder').style.display='block';status.textContent='Camera gestopt'};
+navigator.mediaDevices?.addEventListener?.('devicechange',()=>{if(stream)refreshCameras()});
+document.getElementById('guide').onclick=()=>{let o=document.getElementById('overlay');o.style.display=o.style.display==='block'?'none':'block'};
+const calCanvas=document.getElementById('calCanvas'),calCtx=calCanvas.getContext('2d');
+const calNames=['Middelpunt (bullseye)','Buitenring boven','Buitenring rechts','Buitenring onder','Buitenring links','Midden van vak 20'];
+let calImage=null,calPoints=[],testPoint=null;
+const sectors=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+function drawCalibration(){
+ if(!calImage)return;
+ const maxW=900,scale=Math.min(1,maxW/calImage.width);
+ calCanvas.width=Math.round(calImage.width*scale);calCanvas.height=Math.round(calImage.height*scale);
+ calCtx.drawImage(calImage,0,0,calCanvas.width,calCanvas.height);
+ calPoints.forEach((pt,i)=>{
+  const x=pt.x*calCanvas.width,y=pt.y*calCanvas.height;
+  calCtx.beginPath();calCtx.arc(x,y,Math.max(7,calCanvas.width*.012),0,Math.PI*2);
+  calCtx.fillStyle='#ff5a3d';calCtx.fill();calCtx.lineWidth=3;calCtx.strokeStyle='#fff';calCtx.stroke();
+  calCtx.fillStyle='#fff';calCtx.font='bold 16px system-ui';calCtx.fillText(String(i+1),x+10,y-10);
+ });
+ if(testPoint){
+  const x=testPoint.x*calCanvas.width,y=testPoint.y*calCanvas.height;
+  calCtx.beginPath();calCtx.arc(x,y,10,0,Math.PI*2);calCtx.fillStyle='#4fe09a';calCtx.fill();calCtx.lineWidth=3;calCtx.strokeStyle='#07130c';calCtx.stroke();
+ }
+ const next=calPoints.length;
+ document.getElementById('calStep').textContent=next<calNames.length?`Punt ${next+1}/6: tik ${calNames[next]}.`:'Alle 6 punten vastgelegd! Controleer de markeringen.';
+ document.getElementById('undoPoint').disabled=calPoints.length===0;
+ document.getElementById('resetPoints').disabled=calPoints.length===0;
+ document.getElementById('saveCalibration').disabled=calPoints.length!==6;
+ document.getElementById('dartPhoto').disabled=calPoints.length!==6||!stream;
+ document.getElementById('calSummary').textContent=calPoints.length?`${calPoints.length} van 6 punten gemarkeerd.`:'Tik de zes punten op de foto aan.';
+}
+calCanvas.addEventListener('pointerdown',e=>{
+ if(!calImage)return;
+ const r=calCanvas.getBoundingClientRect();
+ const x=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+ const y=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));
+ if(calPoints.length<calNames.length){
+  calPoints.push({x:Number(x.toFixed(5)),y:Number(y.toFixed(5))});
+ }else{
+  testPoint={x:Number(x.toFixed(5)),y:Number(y.toFixed(5))};
+  calculateTestScore();
+ }
+ drawCalibration();
+});
+function solveLinear(A,b){
+ const n=b.length, M=A.map((row,i)=>row.slice().concat([b[i]]));
+ for(let col=0;col<n;col++){
+  let pivot=col;
+  for(let r=col+1;r<n;r++)if(Math.abs(M[r][col])>Math.abs(M[pivot][col]))pivot=r;
+  if(Math.abs(M[pivot][col])<1e-10)throw new Error('Kalibratiepunten liggen niet goed uit elkaar');
+  [M[col],M[pivot]]=[M[pivot],M[col]];
+  const div=M[col][col];for(let j=col;j<=n;j++)M[col][j]/=div;
+  for(let r=0;r<n;r++)if(r!==col){const f=M[r][col];for(let j=col;j<=n;j++)M[r][j]-=f*M[col][j];}
+ }
+ return M.map(row=>row[n]);
+}
+function getHomography(){
+ const c=calPoints[0], src=[calPoints[1],calPoints[2],calPoints[3],calPoints[4]];
+ const dst=[[0,-1],[1,0],[0,1],[-1,0]];
+ let A=[],b=[];
+ src.forEach((p,i)=>{
+  const X=p.x,Y=p.y,[u,v]=dst[i];
+  A.push([X,Y,1,0,0,0,-u*X,-u*Y]);b.push(u);
+  A.push([0,0,0,X,Y,1,-v*X,-v*Y]);b.push(v);
+ });
+ const h=solveLinear(A,b);
+ // Homography maps image coordinates to a normalized board plane.
+ return h;
+}
+function mapPoint(p,h){
+ const [a,b,c,d,e,f,g,i]=h,den=g*p.x+i*p.y+1;
+ return {x:(a*p.x+b*p.y+c)/den,y:(d*p.x+e*p.y+f)/den};
+}
+function calculateTestScore(){
+ const out=document.getElementById('scoreTest');
+ if(calPoints.length!==6||!testPoint){out.textContent='Kalibreer eerst alle zes punten.';return;}
+ try{
+  const h=getHomography(),q=mapPoint(testPoint,h),tw=mapPoint(calPoints[5],h);
+  const radius=Math.hypot(q.x,q.y);
+  const base=Math.atan2(tw.y,tw.x),angle=Math.atan2(q.y,q.x);
+  // Sector 20 is centered on the manually marked direction. Number order runs clockwise.
+  const step=Math.PI/10;
+  let idx=Math.round((angle-base)/step);
+  idx=((idx%20)+20)%20;
+  const segment=sectors[idx];
+  let multiplier=1,points=segment;
+  if(radius<=(6.35/170)) {out.textContent='Binnenste bull: 50 punten.';document.getElementById('clearTest').disabled=false;return;}
+  if(radius<=(15.9/170)){out.textContent='Buitenste bull: 25 punten.';document.getElementById('clearTest').disabled=false;return;}
+  if(radius>1.04){out.textContent='Buiten het scoregebied: 0 punten (miss).';document.getElementById('clearTest').disabled=false;return;}
+  if(radius>=99/170&&radius<=107/170)multiplier=3;
+  else if(radius>=162/170&&radius<=1.04)multiplier=2;
+  else if(radius>1){out.textContent='Buiten de dubbelring: 0 punten (miss).';document.getElementById('clearTest').disabled=false;return;}
+  points=segment*multiplier;
+  out.textContent=`Testuitslag: ${multiplier===3?'triple ':multiplier===2?'dubbel ':'enkel '}${segment} = ${points} punten. Controleer of de gemarkeerde stip precies op de dartpunt staat.`;
+  document.getElementById('clearTest').disabled=false;
+ }catch(e){out.textContent='Kalibratieberekening lukt niet: '+e.message;}
+}
+document.getElementById('dartPhoto').onclick=()=>{
+ if(!video.videoWidth||calPoints.length!==6)return;
+ const c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;
+ c.getContext('2d').drawImage(video,0,0);
+ calImage=new Image();
+ calImage.onload=()=>{testPoint=null;drawCalibration();document.getElementById('scoreTest').textContent='Tik op de punt van een dart in de foto.';document.getElementById('clearTest').disabled=true;};
+ calImage.src=c.toDataURL('image/jpeg',.92);
+};
+document.getElementById('clearTest').onclick=()=>{testPoint=null;document.getElementById('scoreTest').textContent='Tik op de foto om een testpositie te kiezen.';document.getElementById('clearTest').disabled=true;drawCalibration()};
+document.getElementById('undoPoint').onclick=()=>{calPoints.pop();testPoint=null;drawCalibration()};
+document.getElementById('resetPoints').onclick=()=>{calPoints=[];drawCalibration()};
+document.getElementById('saveCalibration').onclick=()=>{
+ if(!calImage||calPoints.length!==6)return;
+ try{
+  const payload={version:1,savedAt:new Date().toISOString(),points:calPoints,image:calImage.src};
+  localStorage.setItem('dartArenaCalibrationV1',JSON.stringify(payload));
+  document.getElementById('saveStatus').textContent='Kalibratie opgeslagen op dit apparaat in deze browser.';
+ }catch(e){
+  document.getElementById('saveStatus').textContent='Opslaan lukte niet. Mogelijk is er te weinig browseropslag beschikbaar.';
+ }
+};
+document.getElementById('loadCalibration').onclick=()=>{
+ try{
+  const raw=localStorage.getItem('dartArenaCalibrationV1');
+  if(!raw){document.getElementById('saveStatus').textContent='Geen opgeslagen kalibratie gevonden op dit apparaat.';return;}
+  const data=JSON.parse(raw);
+  if(!data.points||data.points.length!==6||!data.image)throw new Error('invalid');
+  calPoints=data.points;testPoint=null;
+  calImage=new Image();
+  calImage.onload=()=>{drawCalibration();document.getElementById('saveStatus').textContent='Opgeslagen kalibratie geladen.';};
+  calImage.src=data.image;
+ }catch(e){document.getElementById('saveStatus').textContent='De opgeslagen kalibratie kon niet worden geladen.';}
+};
+document.getElementById('capture').onclick=()=>{
+ if(!video.videoWidth)return;
+ let c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;
+ c.getContext('2d').drawImage(video,0,0);
+ let img=document.getElementById('shot');img.src=c.toDataURL('image/jpeg',.88);img.style.display='block';
+ calImage=new Image();calImage.onload=()=>{calPoints=[];drawCalibration()};calImage.src=img.src;
+ document.getElementById('capturemsg').textContent=`Testfoto gemaakt (${c.width} × ${c.height}). Tik de zes kalibratiepunten aan op de foto hieronder.`;
+};
+</script></body></html>
